@@ -130,3 +130,31 @@ See `front/README.md` for frontend-specific configuration.
 
 - Backend development: See `backend/README.md`
 - Frontend development: See `front/README.md`
+
+## Deployment
+
+The application is hosted on a Virtual Private Server (VPS) provided by [Hetzner](https://www.hetzner.com/). Deployments are managed through a self-hosted [Dokploy](https://dokploy.com/) dashboard, which streamlines the deployment process. Every push to the `main` branch automatically triggers a new build and deployment.
+
+[Traefik](https://traefik.io/) acts as the reverse proxy for all incoming traffic and is managed internally by Dokploy. The [me-map.xyz](https://me-map.xyz) domain is proxied through [Cloudflare](https://www.cloudflare.com/), which routes traffic to the VPS.
+
+### Infrastructure
+
+Both PostgreSQL and Redis are self-hosted on the same VPS. Object storage is handled via [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/), accessed through an S3-compatible client.
+
+### Frontend
+
+The frontend is served by an Nginx container, which serves the static assets produced by the Vite + TanStack Router build.
+
+### Backend
+
+The backend is deployed using Docker Compose and is built from a single multi-stage Dockerfile based on `node:22-alpine`. The build stage compiles the TypeScript source and prunes dev dependencies, while the runner stage copies only the production artifacts and runs as a non-root user for security.
+
+From this single image, three services are started:
+
+- **`api`** — the main HTTP server
+- **`worker`** — a background job processor
+- **`migrator`** — a short-lived service that runs [Drizzle Kit](https://orm.drizzle.team/) migrations on every deployment
+
+Both `api` and `worker` declare a `depends_on` the `migrator` with `condition: service_completed_successfully`, ensuring database migrations are always applied before any application code starts.
+
+All services are connected through Dokploy's shared external Docker network, allowing them to communicate with each other and with the self-hosted PostgreSQL and Redis instances.
